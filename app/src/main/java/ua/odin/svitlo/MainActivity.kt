@@ -165,9 +165,13 @@ class MainActivity : ComponentActivity() {
             bindBackgroundStatus(getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
             val log = findViewById<TextView>(R.id.log_text)
             log.visibility = View.VISIBLE
-            findViewById<View>(R.id.scroll).post {
-                findViewById<android.widget.ScrollView>(R.id.scroll).scrollTo(0, Int.MAX_VALUE)
-            }
+            val sv = findViewById<android.widget.ScrollView>(R.id.scroll)
+            sv.postDelayed({
+                val r = android.graphics.Rect()
+                findViewById<View>(R.id.bg_status).getDrawingRect(r)
+                sv.offsetDescendantRectToMyCoords(findViewById(R.id.bg_status), r)
+                sv.scrollTo(0, maxOf(0, r.top - 200))
+            }, 800)
         }
         // Дозвіл на сповіщення просимо з картки-пояснення, а не одразу при запуску
         refresh()
