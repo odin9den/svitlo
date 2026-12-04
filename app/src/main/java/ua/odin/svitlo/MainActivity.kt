@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
             )
         }
         // Для автотесту: імітувати телефон, де ДТЕК пускає лише через браузер, і оновити у фоні
-        if (intent.getBooleanExtra("test_force_webview", false)) Store.setDirectBlocked(this, true)
+        if (intent.getBooleanExtra("test_force_webview", false)) { Store.setDirectBlocked(this, true); DtekClient.forget() }
         if (intent.getBooleanExtra("test_bg_refresh", false)) {
             moveTaskToBack(true)
             Refresher.refreshNow(this)
@@ -159,6 +159,16 @@ class MainActivity : ComponentActivity() {
             else Share.open(this, snap)
         }
         bindReminderSettings()
+        // Для автотесту: одразу показати журнал оновлень
+        if (intent.getBooleanExtra("test_show_log", false)) {
+            openSettings(adding = false)
+            bindBackgroundStatus(getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
+            val log = findViewById<TextView>(R.id.log_text)
+            log.visibility = View.VISIBLE
+            findViewById<View>(R.id.scroll).post {
+                findViewById<android.widget.ScrollView>(R.id.scroll).scrollTo(0, Int.MAX_VALUE)
+            }
+        }
         // Дозвіл на сповіщення просимо з картки-пояснення, а не одразу при запуску
         refresh()
     }

@@ -90,12 +90,8 @@ sleep 60
 adb logcat -d -s Svitlo:I > bg-test.txt || true
 cp bg-test.txt shots/bg-test.txt || true
 grep -E "http skipped|webview:" bg-test.txt || echo "NO BG REFRESH LOG"
-adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 3
-tap_text "Адреса й налаштування"; sleep 2
-adb shell input swipe 540 1700 540 300 300; sleep 1; adb shell input swipe 540 1700 540 300 300; sleep 1
-adb shell input swipe 540 1700 540 300 300; sleep 1
-tap_text "Журнал оновлень"; sleep 1
-adb shell input swipe 540 1700 540 900 300; sleep 1
+adb shell am force-stop $P; sleep 1
+adb shell "am start -W -n $P/.MainActivity --ez test_show_log true"; sleep 4
 shot 12-bg-log
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
