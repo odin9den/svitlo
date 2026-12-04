@@ -84,6 +84,7 @@ tap_text "Робота"; sleep 25
 
 # 2c. Фонове оновлення через вбудований браузер (як на телефоні, де ДТЕК блокує прямі запити)
 adb logcat -c
+adb shell am force-stop $P; sleep 2
 adb shell "am start -W -n $P/.MainActivity --ez test_force_webview true --ez test_bg_refresh true"
 sleep 2; adb shell input keyevent KEYCODE_HOME
 sleep 60
