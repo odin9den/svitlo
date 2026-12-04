@@ -1,0 +1,11 @@
+--------- beginning of main
+12-04 14:41:58.886  5744  5744 I Svitlo  : promotion: sdk=36 sdkFull=3600000 hasPromotable=false canPost=false
+12-04 14:41:59.952  5744  5789 I Svitlo  : http skipped: blocked recently
+12-04 14:42:04.075  5744  5792 I Svitlo  : webview: ajax=true ajaxLen=444
+12-04 14:42:04.094  5744  5792 I Svitlo  : promotion: sdk=36 sdkFull=3600000 hasPromotable=false canPost=false
+12-04 14:42:04.100  5744  5789 I Svitlo  : promotion: sdk=36 sdkFull=3600000 hasPromotable=false canPost=false
+12-04 14:43:02.772  5886  5886 I Svitlo  : promotion: sdk=36 sdkFull=3600000 hasPromotable=false canPost=false
+12-04 14:43:03.157  5886  5908 I Svitlo  : http skipped: blocked recently
+12-04 14:43:08.490  5886  5908 I Svitlo  : http skipped: blocked recently
+12-04 14:43:11.984  5886  5909 I Svitlo  : webview: ajax=true ajaxLen=444
+12-04 14:43:12.013  5886  5909 I Svitlo  : promotion: sdk=36 sdkFull=3600000 hasPromotable=false canPost=false
