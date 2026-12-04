@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.CompletableDeferred
@@ -35,6 +37,15 @@ object WebFetcher {
      * (будинки, інша адреса) робляться в ній за секунду, без нового 30-секундного завантаження.
      */
     private const val WARM_MS = 3 * 60_000L
+
+    private val SKIP_EXT = listOf(
+        ".css", ".woff", ".woff2", ".ttf", ".otf", ".eot", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp",
+        ".ico", ".mp4", ".webm",
+    )
+    private val SKIP_HOSTS = listOf(
+        "google-analytics", "googletagmanager", "doubleclick", "facebook", "hotjar", "clarity.ms",
+        "tiktok", "googlesyndication", "youtube", "gstatic",
+    )
     private val handler = Handler(Looper.getMainLooper())
     private var warm: WebView? = null
     private var warmBridge: Bridge? = null
@@ -76,7 +87,8 @@ object WebFetcher {
             (function(){
               var s = Array.prototype.map.call(document.scripts, function(x){ return x.text || ''; })
                 .filter(function(t){ return t.indexOf('DisconSchedule.') >= 0; }).join('\n');
-              if (s.indexOf('DisconSchedule.fact = ') < 0) return 'WAIT|' + document.title;
+              // Чекаємо лише розбору HTML, а не картинок, шрифтів і реклами
+              if (document.readyState === 'loading' || s.indexOf('DisconSchedule.fact = ') < 0) return 'WAIT|' + document.title;
               $skipAjax
               var m = document.querySelector('meta[name="csrf-token"]');
               var tok = m ? m.content : '';
@@ -123,13 +135,24 @@ object WebFetcher {
                     handler.removeCallbacks(check)
                     handler.postDelayed(check, 500)
                 }
+
+                // Не качаємо зайве: шрифти, стилі, картинки, відео й аналітику — графіку вони не потрібні
+                override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
+                    val u = req.url
+                    val path = u.path.orEmpty().lowercase()
+                    val host = u.host.orEmpty().lowercase()
+                    val heavy = SKIP_EXT.any { path.endsWith(it) } || SKIP_HOSTS.any { host.contains(it) }
+                    return if (heavy) WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0))) else null
+                }
             }
             wv.loadUrl("${region.base}/ua/shutdowns")
+            // Перевіряємо сторінку вже під час завантаження, не чекаючи її повного кінця
+            handler.postDelayed(check, 2000)
         }
 
         var ok = false
         try {
-            withTimeout(if (reusing) 20_000 else 45_000) { result.await() }.also { ok = true }
+            withTimeout(if (reusing) 30_000 else 90_000) { result.await() }.also { ok = true }
         } catch (e: TimeoutCancellationException) {
             error("ДТЕК не віддав графік (${lastInfo.ifBlank { "немає відповіді" }})")
         } finally {
