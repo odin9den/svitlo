@@ -172,6 +172,34 @@ object Store {
     fun setDirectBlocked(ctx: Context, blocked: Boolean) = p(ctx).edit()
         .putLong("direct_blocked_until", if (blocked) System.currentTimeMillis() + 6 * 3600_000L else 0).apply()
 
+    // ---------- Журнал оновлень (для діагностики фонової роботи) ----------
+
+    data class LogEntry(val at: Long, val source: String, val method: String, val ok: Boolean, val ms: Long, val msg: String)
+
+    fun addLog(ctx: Context, e: LogEntry) {
+        val p = p(ctx)
+        val arr = runCatching { JSONArray(p.getString("refresh_log", "[]")) }.getOrDefault(JSONArray())
+        arr.put(
+            JSONObject().put("at", e.at).put("src", e.source).put("m", e.method)
+                .put("ok", e.ok).put("ms", e.ms).put("msg", e.msg),
+        )
+        val keep = JSONArray()
+        for (i in maxOf(0, arr.length() - 30) until arr.length()) keep.put(arr.get(i))
+        val ed = p.edit().putString("refresh_log", keep.toString())
+        if (e.ok && e.source == "фон") ed.putLong("last_bg_ok", e.at)
+        ed.apply()
+    }
+
+    fun logs(ctx: Context): List<LogEntry> = runCatching {
+        val a = JSONArray(p(ctx).getString("refresh_log", "[]"))
+        (0 until a.length()).map {
+            val o = a.getJSONObject(it)
+            LogEntry(o.getLong("at"), o.str("src"), o.str("m"), o.optBoolean("ok"), o.optLong("ms"), o.str("msg"))
+        }
+    }.getOrDefault(emptyList())
+
+    fun lastBackgroundOk(ctx: Context): Long = p(ctx).getLong("last_bg_ok", 0)
+
     fun setError(ctx: Context, msg: String?) = p(ctx).edit().putString("error", msg).apply()
 
     fun save(ctx: Context, s: Snapshot) {

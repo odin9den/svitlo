@@ -82,6 +82,23 @@ shot 11-odesa
 # Повертаємо активну адресу в області, щоб у шторці був підпис «Робота»
 tap_text "Робота"; sleep 25
 
+# 2c. Фонове оновлення через вбудований браузер (як на телефоні, де ДТЕК блокує прямі запити)
+adb logcat -c
+adb shell "am start -W -n $P/.MainActivity --ez test_force_webview true --ez test_bg_refresh true"
+sleep 2; adb shell input keyevent KEYCODE_HOME
+sleep 60
+adb logcat -d -s Svitlo:I > bg-test.txt || true
+cp bg-test.txt shots/bg-test.txt || true
+grep -E "http skipped|webview:" bg-test.txt || echo "NO BG REFRESH LOG"
+adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 3
+tap_text "Адреса й налаштування"; sleep 2
+adb shell input swipe 540 1700 540 300 300; sleep 1; adb shell input swipe 540 1700 540 300 300; sleep 1
+adb shell input swipe 540 1700 540 300 300; sleep 1
+tap_text "Журнал оновлень"; sleep 1
+adb shell input swipe 540 1700 540 900 300; sleep 1
+shot 12-bg-log
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
 # 3. Шторка сповіщень із постійним сповіщенням
 adb shell cmd statusbar expand-notifications; sleep 3; shot 06-shade
 adb shell cmd statusbar collapse; sleep 1

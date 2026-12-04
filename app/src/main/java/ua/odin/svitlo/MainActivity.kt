@@ -121,6 +121,12 @@ class MainActivity : ComponentActivity() {
                 ),
             )
         }
+        // Для автотесту: імітувати телефон, де ДТЕК пускає лише через браузер, і оновити у фоні
+        if (intent.getBooleanExtra("test_force_webview", false)) Store.setDirectBlocked(this, true)
+        if (intent.getBooleanExtra("test_bg_refresh", false)) {
+            moveTaskToBack(true)
+            Refresher.refreshNow(this)
+        }
         setupAddress()
         settingsToggle.setOnClickListener {
             if (settings.visibility == View.VISIBLE) closeSettings() else openSettings(adding = false)
@@ -163,7 +169,44 @@ class MainActivity : ComponentActivity() {
         val exempt = pm.isIgnoringBatteryOptimizations(packageName)
         battery.isEnabled = !exempt
         battery.text = if (exempt) "Робота у фоні дозволена ✓" else "Дозволити роботу у фоні"
+        bindBackgroundStatus(exempt)
         ticker.post(tick)
+    }
+
+    /** Стан фонових оновлень: коли було останнє вдале, чи не «приспала» система застосунок, журнал. */
+    private fun bindBackgroundStatus(exempt: Boolean) {
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("d.MM HH:mm").withZone(KYIV)
+        val last = Store.lastBackgroundOk(this)
+        val bucket = if (Build.VERSION.SDK_INT >= 28) {
+            when (getSystemService(android.app.usage.UsageStatsManager::class.java).appStandbyBucket) {
+                5, 10 -> null
+                20 -> "система запускає оновлення рідше"
+                30 -> "система запускає оновлення рідко — можливі затримки на години"
+                40, 45 -> "система обмежила застосунок — оновлення можуть бути раз на добу"
+                else -> null
+            }
+        } else null
+        findViewById<TextView>(R.id.bg_status).text = buildString {
+            append("Останнє фонове оновлення: ")
+            if (last == 0L) append("ще не було") else {
+                append(fmt.format(Instant.ofEpochMilli(last)))
+                val min = (System.currentTimeMillis() - last) / 60_000
+                append(" (").append(if (min < 60) "$min хв" else "${min / 60} год").append(" тому)")
+            }
+            if (!exempt) append("\nБез дозволу на роботу у фоні Android може надовго відкладати оновлення.")
+            else if (bucket != null) append("\nПопри дозвіл, ").append(bucket).append(".")
+        }
+        val logView = findViewById<TextView>(R.id.log_text)
+        val toggle = findViewById<TextView>(R.id.log_toggle)
+        logView.text = Store.logs(this).asReversed().joinToString("\n") { e ->
+            "${fmt.format(Instant.ofEpochMilli(e.at))} ${e.source.padEnd(10)} ${if (e.ok) "✓" else "✗"} ${e.method} ${e.ms / 1000}с" +
+                if (e.ok) "" else " — ${e.msg}"
+        }.ifBlank { "Поки порожньо" }
+        toggle.setOnClickListener {
+            val open = logView.visibility != View.VISIBLE
+            logView.visibility = if (open) View.VISIBLE else View.GONE
+            toggle.text = if (open) "Журнал оновлень  ▴" else "Журнал оновлень  ▾"
+        }
     }
 
     override fun onPause() {

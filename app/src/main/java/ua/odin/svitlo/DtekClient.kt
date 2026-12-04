@@ -42,7 +42,7 @@ object DtekClient {
         lock.withLock {
             val key = "${region.key}|$city|$street"
             val now = System.currentTimeMillis()
-            memo?.let { (k, t, v) -> if (k == key && now - t < MEMO_MS) return@withLock v }
+            memo?.let { (k, t, v) -> if (k == key && now - t < MEMO_MS) { lastMethod = "кеш"; return@withLock v } }
             // Для довідника вулиць підійде й сторінка, завантажена разом з адресою
             if (street.isBlank()) memo?.let { (k, t, v) ->
                 if (k.startsWith("${region.key}|") && now - t < MEMO_MS) return@withLock v.first to null
@@ -54,6 +54,9 @@ object DtekClient {
     fun forget() { memo = null; forceFresh = true }
     @Volatile private var forceFresh = false
 
+    /** Яким шляхом прийшли останні дані: «прямо», «браузер» або «кеш» — для журналу. */
+    @Volatile var lastMethod = "—"
+
     private suspend fun loadNow(
         ctx: Context, region: Region, city: String, street: String, reuse: Boolean,
     ): Pair<String, String?> {
@@ -64,7 +67,7 @@ object DtekClient {
             val pageOk = direct != null && direct.first.contains(MARKER)
             val ajaxOk = query.isEmpty() || hasData(direct?.second)
             log("http ${region.key}: page=$pageOk ajax=$ajaxOk street='$street' ajaxLen=${direct?.second?.length}")
-            if (pageOk && ajaxOk) return direct!!
+            if (pageOk && ajaxOk) { lastMethod = "прямо"; return direct!! }
             // Сторінку не віддали (захист Imperva) — запам'ятовуємо, щоб наступного разу не чекати марно
             if (!pageOk && direct != null) Store.setDirectBlocked(ctx, true)
         } else {
@@ -72,6 +75,7 @@ object DtekClient {
         }
         val web = WebFetcher.fetch(ctx, region, query, reuse && !forceFresh)
         forceFresh = false
+        lastMethod = "браузер"
         log("webview: ajax=${hasData(web.second)} ajaxLen=${web.second?.length}")
         return web
     }

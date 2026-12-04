@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -20,7 +21,7 @@ import java.util.concurrent.TimeUnit
 
 object Refresher {
     /** Забрати свіжі дані з ДТЕК і перемалювати все. */
-    suspend fun refresh(ctx: Context): Result<Snapshot> = withContext(Dispatchers.IO) {
+    suspend fun refresh(ctx: Context, source: String = "застосунок"): Result<Snapshot> = withContext(Dispatchers.IO) {
         val addr = Store.active(ctx)
         if (addr == null) {
             // Довідник вулиць уже вкладений у застосунок — без адреси мережа не потрібна
@@ -28,7 +29,16 @@ object Refresher {
             return@withContext Result.failure(IllegalStateException("Адресу не вказано"))
         }
         val old = Store.load(ctx)
+        val t0 = System.currentTimeMillis()
+        DtekClient.lastMethod = "—"
         val r = runCatching { DtekClient.fetch(ctx, addr, Store.group(ctx)) }
+        Store.addLog(
+            ctx,
+            Store.LogEntry(
+                t0, source, DtekClient.lastMethod, r.isSuccess, System.currentTimeMillis() - t0,
+                r.exceptionOrNull()?.message.orEmpty().take(120),
+            ),
+        )
         // Поки чекали ДТЕК, користувач міг перемкнути адресу — тоді цей графік уже чужий
         if (Store.active(ctx)?.id != addr.id) return@withContext r
         r.onSuccess {
@@ -46,8 +56,10 @@ object Refresher {
     fun schedulePeriodic(ctx: Context) {
         val req = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            // Невдача (ДТЕК не відповів) — повтор за хвилину-дві, а не через 15 хв
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 1, TimeUnit.MINUTES)
             .build()
-        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("refresh", ExistingPeriodicWorkPolicy.KEEP, req)
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("refresh", ExistingPeriodicWorkPolicy.UPDATE, req)
     }
 
     fun refreshNow(ctx: Context) {
@@ -80,8 +92,10 @@ object Renderer {
 
 class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        Refresher.refresh(applicationContext)
-        return Result.success()
+        val r = Refresher.refresh(applicationContext, "фон")
+        // Без адреси повторювати нема чого; інакше до 3 повторів з паузою
+        val noAddress = !Store.hasAddress(applicationContext)
+        return if (r.isFailure && !noAddress && runAttemptCount < 3) Result.retry() else Result.success()
     }
 }
 
