@@ -38,27 +38,29 @@ object DtekClient {
 
     suspend fun load(
         ctx: Context, region: Region, city: String, street: String, reuse: Boolean = false,
+        trace: Trace? = null,
     ): Pair<String, String?> =
         lock.withLock {
             val key = "${region.key}|$city|$street"
             val now = System.currentTimeMillis()
-            memo?.let { (k, t, v) -> if (k == key && now - t < MEMO_MS) { lastMethod = "кеш"; return@withLock v } }
+            memo?.let { (k, t, v) -> if (k == key && now - t < MEMO_MS) { trace?.method = "кеш"; return@withLock v } }
             // Для довідника вулиць підійде й сторінка, завантажена разом з адресою
             if (street.isBlank()) memo?.let { (k, t, v) ->
                 if (k.startsWith("${region.key}|") && now - t < MEMO_MS) return@withLock v.first to null
             }
-            loadNow(ctx, region, city, street, reuse).also { memo = Triple(key, now, it) }
+            loadNow(ctx, region, city, street, reuse, trace).also { memo = Triple(key, now, it) }
         }
 
     /** Примусове оновлення (жест «потягнути вниз») — без кешу. */
     fun forget() { memo = null; forceFresh = true }
     @Volatile private var forceFresh = false
 
-    /** Яким шляхом прийшли останні дані: «прямо», «браузер» або «кеш» — для журналу. */
-    @Volatile var lastMethod = "—"
+    /** Яким шляхом прийшли дані конкретного запиту: «прямо», «браузер» або «кеш» — для журналу. */
+    class Trace { @Volatile var method = "—" }
 
     private suspend fun loadNow(
         ctx: Context, region: Region, city: String, street: String, reuse: Boolean,
+        trace: Trace?,
     ): Pair<String, String?> {
         val query = if (street.isBlank()) emptyList() else region.homeQuery(city, street)
         if (!Store.directBlocked(ctx)) {
@@ -67,7 +69,7 @@ object DtekClient {
             val pageOk = direct != null && direct.first.contains(MARKER)
             val ajaxOk = query.isEmpty() || hasData(direct?.second)
             log("http ${region.key}: page=$pageOk ajax=$ajaxOk street='$street' ajaxLen=${direct?.second?.length}")
-            if (pageOk && ajaxOk) { lastMethod = "прямо"; return direct!! }
+            if (pageOk && ajaxOk) { trace?.method = "прямо"; return direct!! }
             // Сторінку не віддали (захист Imperva) — запам'ятовуємо, щоб наступного разу не чекати марно
             if (!pageOk && direct != null) Store.setDirectBlocked(ctx, true)
         } else {
@@ -75,7 +77,7 @@ object DtekClient {
         }
         val web = WebFetcher.fetch(ctx, region, query, reuse && !forceFresh)
         forceFresh = false
-        lastMethod = "браузер"
+        trace?.method = if (Store.directBlocked(ctx)) "браузер (прямий доступ заблоковано)" else "браузер"
         log("webview: ajax=${hasData(web.second)} ajaxLen=${web.second?.length}")
         return web
     }
@@ -85,9 +87,9 @@ object DtekClient {
 
     private fun log(msg: String) = android.util.Log.i("Svitlo", msg)
 
-    suspend fun fetch(ctx: Context, a: Address, fallbackGroup: String): Snapshot {
+    suspend fun fetch(ctx: Context, a: Address, fallbackGroup: String, trace: Trace? = null): Snapshot {
         // Сторінка, відкрита до 3 хв тому, ще свіжа — графік з неї теж годиться
-        val (page, ajax) = load(ctx, a.region, a.city, a.street, reuse = true)
+        val (page, ajax) = load(ctx, a.region, a.city, a.street, reuse = true, trace = trace)
         runCatching { saveStreets(ctx, a.region, page) }
         return build(page, ajax, a.house, fallbackGroup)
     }

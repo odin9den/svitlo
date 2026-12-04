@@ -30,12 +30,12 @@ object Refresher {
         }
         val old = Store.load(ctx)
         val t0 = System.currentTimeMillis()
-        DtekClient.lastMethod = "—"
-        val r = runCatching { DtekClient.fetch(ctx, addr, Store.group(ctx)) }
+        val trace = DtekClient.Trace()
+        val r = runCatching { DtekClient.fetch(ctx, addr, Store.group(ctx), trace) }
         Store.addLog(
             ctx,
             Store.LogEntry(
-                t0, source, DtekClient.lastMethod, r.isSuccess, System.currentTimeMillis() - t0,
+                t0, source, trace.method, r.isSuccess, System.currentTimeMillis() - t0,
                 r.exceptionOrNull()?.message.orEmpty().take(120),
             ),
         )
